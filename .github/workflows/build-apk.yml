@@ -1,21 +1,61 @@
-import zipfile, subprocess, os
+name: Build Android APK
 
-zip_file = "calisthenics-pro-android-app.zip"
-app_dir  = "calisthenics-pro-android-app"
-repo_url = "https://github.com/USERNAME/REPO_NAME.git"  # ضع رابط مستودعك هنا
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
 
-os.makedirs(app_dir, exist_ok=True)
-with zipfile.ZipFile(zip_file, "r") as zf:
-    zf.extractall(app_dir)
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-for cmd in [
-    ["git", "init"],
-    ["git", "add", "."],
-    ["git", "commit", "-m", "Build Android APK: Calisthenics Pro Research App"],
-    ["git", "branch", "-M", "main"],
-    ["git", "remote", "add", "origin", repo_url],
-    ["git", "push", "-u", "origin", "main", "--force"],
-]:
-    subprocess.run(cmd, cwd=app_dir, check=True)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-print("تم الرفع بنجاح! افتح تبويب Actions على GitHub لتحميل ملف الـ APK.")
+      - name: Prepare Android project
+        run: |
+          if [ ! -f "settings.gradle.kts" ]; then
+            if [ -f "calisthenics-pro-android-app.zip" ]; then
+              unzip -o "calisthenics-pro-android-app.zip" -x ".github/*"
+            else
+              ZIP_FILE=$(find . -maxdepth 2 -name "*android*.zip" | head -n 1)
+              [ -z "$ZIP_FILE" ] && ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+              if [ -n "$ZIP_FILE" ]; then
+                unzip -o "$ZIP_FILE" -x ".github/*"
+              fi
+            fi
+          fi
+          if [ ! -f "settings.gradle.kts" ]; then
+            SUB_DIR=$(find . -maxdepth 3 -name "settings.gradle.kts" -exec dirname {} \; | head -n 1)
+            if [ -n "$SUB_DIR" ] && [ "$SUB_DIR" != "." ]; then
+              cp -r "$SUB_DIR"/* .
+            fi
+          fi
+          ls -la
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build Android APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Calisthenics-Pro-Research-v1.0.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Calisthenics-Pro-Research-APK
+          path: Calisthenics-Pro-Research-v1.0.apk
+          retention-days: 90
