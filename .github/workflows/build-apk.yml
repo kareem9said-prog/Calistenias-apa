@@ -1,0 +1,21 @@
+import zipfile, subprocess, os
+
+zip_file = "calisthenics-pro-android-app.zip"
+app_dir  = "calisthenics-pro-android-app"
+repo_url = "https://github.com/USERNAME/REPO_NAME.git"  # ضع رابط مستودعك هنا
+
+os.makedirs(app_dir, exist_ok=True)
+with zipfile.ZipFile(zip_file, "r") as zf:
+    zf.extractall(app_dir)
+
+for cmd in [
+    ["git", "init"],
+    ["git", "add", "."],
+    ["git", "commit", "-m", "Build Android APK: Calisthenics Pro Research App"],
+    ["git", "branch", "-M", "main"],
+    ["git", "remote", "add", "origin", repo_url],
+    ["git", "push", "-u", "origin", "main", "--force"],
+]:
+    subprocess.run(cmd, cwd=app_dir, check=True)
+
+print("تم الرفع بنجاح! افتح تبويب Actions على GitHub لتحميل ملف الـ APK.")
