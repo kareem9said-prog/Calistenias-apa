@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Elfo SW — Build & Auto-Deploy (Edition Elfo SW)
 
 on:
   push:
@@ -7,55 +7,80 @@ on:
       - master
   workflow_dispatch:
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
+  pages: write
+  id-token: write
 
+concurrency:
+  group: "pages-elfo-sw"
+  cancel-in-progress: false
+
+jobs:
+  build_and_deploy:
+    name: Build & Deploy Elfo SW (Edition Elfo SW v1.0)
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare Android project
+      - name: Prepare Elfo SW app files (auto-unzip)
         run: |
-          if [ ! -f "settings.gradle.kts" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -name "*android*.zip" | head -n 1)
-            [ -z "$ZIP_FILE" ] && ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          set -e
+          mkdir -p _site
+          if [ -f "Elfo_SW_App.zip" ]; then
+            echo "Extracting Elfo_SW_App.zip (App: Elfo SW | Version: Elfo SW v1.0)..."
+            unzip -o "Elfo_SW_App.zip" -d _tmp_unzip
+            SUBDIR=$(find _tmp_unzip -name "index.html" -exec dirname {} \; | head -n 1)
+            cp -r "$SUBDIR"/* "$SUBDIR"/.nojekyll _site/ 2>/dev/null || true
+          elif [ -f "index.html" ]; then
+            cp -r index.html manifest.json icon.svg css js REPORT.md .nojekyll _site/ 2>/dev/null || true
+          elif [ -f "Elfo_SW_App/index.html" ]; then
+            cp -r Elfo_SW_App/* Elfo_SW_App/.nojekyll _site/ 2>/dev/null || true
+          else
+            ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
             if [ -n "$ZIP_FILE" ]; then
-              unzip -o "$ZIP_FILE" -x ".github/*"
+              echo "Extracting $ZIP_FILE..."
+              unzip -o "$ZIP_FILE" -d _tmp_unzip
+              SUBDIR=$(find _tmp_unzip -name "index.html" -exec dirname {} \; | head -n 1)
+              if [ -z "$SUBDIR" ]; then
+                echo "Error: index.html not found inside $ZIP_FILE"
+                exit 1
+              fi
+              cp -r "$SUBDIR"/* "$SUBDIR"/.nojekyll _site/ 2>/dev/null || true
+            else
+              echo "Error: No index.html or ZIP file found in repository."
+              exit 1
             fi
           fi
-          if [ ! -f "settings.gradle.kts" ]; then
-            SUB_DIR=$(find . -maxdepth 3 -name "settings.gradle.kts" -exec dirname {} \; | head -n 1)
-            if [ -n "$SUB_DIR" ] && [ "$SUB_DIR" != "." ]; then
-              cp -r "$SUB_DIR"/* .
-            fi
-          fi
-          KT_FILE="app/src/main/java/com/calisthenics/proresearch/MainActivity.kt"
-          if [ -f "$KT_FILE" ]; then
-            sed -i 's/result?.replace(""", "")/result?.trim(\x27"\x27)/g' "$KT_FILE"
-            grep -n "val cleaned" "$KT_FILE"
-          fi
+          touch _site/.nojekyll
+          echo "Prepared App: Elfo SW | Version: Elfo SW (v1.0)"
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Setup Node.js and validate syntax
+        uses: actions/setup-node@v4
         with:
-          java-version: "17"
-          distribution: "temurin"
+          node-version: "20"
 
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
+      - name: Check JS syntax & integrity
+        run: |
+          set -e
+          node --check _site/js/report-content.js
+          node --check _site/js/charts.js
+          node --check _site/js/ai-assistant.js
+          node --check _site/js/app.js
+          echo "Elfo SW (v1.0) verified with 0 errors."
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          gradle-version: "8.7"
+          path: "_site"
 
-      - name: Build Android APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Calisthenics-Pro-Research-v1.0.apk
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Calisthenics-Pro-Research-APK
-          path: Calisthenics-Pro-Research-v1.0.apk
-          retention-days: 90
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
